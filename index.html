@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pixel Platformer Multi — Магазин улучшений</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #11141c;
+      color: #e2e8f0;
+      font-family: 'Courier New', monospace, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 10px;
+    }
+    .hud {
+      display: flex;
+      gap: 15px;
+      align-items: center;
+      margin-bottom: 8px;
+      font-weight: bold;
+      font-size: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .p1-badge { background: #dc2626; color: #fff; }
+    .p2-badge { background: #2563eb; color: #fff; }
+    .w1-badge { background: #7f1d1d; color: #fecaca; }
+    .w2-badge { background: #1e3a8a; color: #bfdbfe; }
+    .btn {
+      background: #2563eb;
+      color: #fff;
+      border: 2px solid #3b82f6;
+      border-radius: 4px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    .btn:hover { background: #1d4ed8; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.shop-btn { background: #f59e0b; border-color: #fbbf24; color: #1e293b; }
+    .btn.shop-btn:hover { background: #d97706; }
+    .game-box {
+      position: relative;
+      border: 4px solid #334155;
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+      background: #181824;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      width: 100%;
+      max-width: 768px;
+      height: auto;
+      aspect-ratio: 16/9;
+    }
+    .footer-info {
+      margin-top: 10px;
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+      max-width: 768px;
+      line-height: 1.4;
+    }
+    .kbd {
+      background: #334155;
+      color: #f8fafc;
+      padding: 2px 5px;
+      border-radius: 3px;
+      border-bottom: 2px solid #1e293b;
+    }
+    .shop-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .shop-window {
+      background: #1e293b;
+      border: 3px solid #f59e0b;
+      border-radius: 10px;
+      max-width: 580px;
+      width: 100%;
+      max-height: 82vh;
+      overflow-y: auto;
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+    }
+    .shop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .shop-head h2 { font-size: 18px; color: #fbbf24; }
+    .shop-money { font-size: 15px; margin-bottom: 4px; color: #e2e8f0; }
+    .shop-sub { font-size: 12px; color: #94a3b8; margin-bottom: 10px; }
+    .shop-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .shop-card { background: #0f172a; border: 2px solid #334155; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .item-icon { font-size: 22px; line-height: 1; }
+    .item-name { font-weight: bold; font-size: 13px; }
+    .item-desc { font-size: 11px; color: #94a3b8; flex: 1; }
+    .owned { color: #4ade80; font-size: 12px; font-weight: bold; }
+    .swatch { display: inline-block; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #e2e8f0; }
+    .btn.buy { align-self: stretch; }
+    .shop-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .btn.tab.active { background: #f59e0b; border-color: #fbbf24; color: #1e293b; }
+    .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="badge p1-badge">P1: <span id="p1-score">0</span> 🪙</div>
+    <div class="badge p2-badge">P2: <span id="p2-score">0</span> 🪙</div>
+    <div class="badge w1-badge">💰 P1: <span id="p1-wallet">0</span></div>
+    <div class="badge w2-badge">💰 P2: <span id="p2-wallet">0</span></div>
+    <div>Уровень: <span id="lvl-lbl">1/3</span></div>
+    <select id="mode-select" class="btn" style="background:#1e293b;border-color:#475569;">
+      <option value="local">Режим: 1 Клавиатура (P1 + P2)</option>
+      <option value="net">Режим: Мульти-вкладка (Broadcast)</option>
+      <option value="bot">Режим: Соло против Бота</option>
+    </select>
+    <button id="shop-btn" class="btn shop-btn">🛒 Магазин</button>
+    <button id="sound-btn" class="btn">🔊 Звук: Вкл</button>
+    <button id="reset-btn" class="btn">Перезапуск</button>
+  </div>
+
+  <div class="game-box">
+    <canvas id="game" width="480" height="270"></canvas>
+  </div>
+
+  <div class="footer-info">
+    🎮 <b>Управление:</b>
+    <b>P1 (Красный):</b> <span class="kbd">A</span> / <span class="kbd">D</span> — движение, <span class="kbd">W</span> / <span class="kbd">Пробел</span> — прыжок.<br>
+    <b>P2 (Синий):</b> <span class="kbd">←</span> / <span class="kbd">→</span> — движение, <span class="kbd">↑</span> — прыжок.<br>
+    💡 Прыгайте друг на друга для супер-отскока! Доберитесь до золотого портала! Монеты падают в кошелёк каждого игрока — тратьте их в магазине (клавиша Esc закрывает его).
+  </div>
+
+  <div id="shop" class="shop-overlay">
+    <div class="shop-window">
+      <div class="shop-head">
+        <h2>🛒 Магазин улучшений</h2>
+        <button id="shop-close" class="btn">✕ Закрыть</button>
+      </div>
+      <div class="shop-tabs">
+        <button id="tab-p1" class="btn tab active">🔴 Игрок 1</button>
+        <button id="tab-p2" class="btn tab">🔵 Игрок 2</button>
+      </div>
+      <div class="shop-money">Монет: <b id="shop-money">0</b> 🪙</div>
+      <div class="shop-sub">Улучшения действуют на выбранного игрока. Кошельки и покупки сохраняются в браузере.</div>
+      <div id="shop-items" class="shop-items"></div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // Audio Context
+    let audioOn = true;
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function sfx(freq, type='square', dur=0.1, slide=0) {
+      if (!audioOn) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (slide) osc.frequency.linearRampToValueAtTime(freq + slide, audioCtx.currentTime + dur);
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch(e) {}
+    }
+
+    // ===== СОХРАНЕНИЕ И КОШЕЛЁК =====
+    const SAVE_KEY = 'pixel_platformer_shop_v2';
+    let save = { p1: { money: 0, owned: [] }, p2: { money: 0, owned: [] } };
+    try {
+      const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (s && s.p1 && Array.isArray(s.p1.owned) && s.p2 && Array.isArray(s.p2.owned)) save = s;
+      else {
+        // перенос старых накоплений в кошелёк P1
+        const old = JSON.parse(localStorage.getItem('pixel_platformer_shop_v1'));
+        if (old && typeof old.money === 'number' && Array.isArray(old.owned)) {
+          save.p1 = { money: old.money, owned: old.owned.filter(i => i !== 'skin_' ) };
+        }
+      }
+    } catch (e) {}
+    function persist() {
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+    }
+    function updateWalletUI() {
+      document.getElementById('p1-wallet').textContent = save.p1.money;
+      document.getElementById('p2-wallet').textContent = save.p2.money;
+    }
+    function hasItem(who, id) { return save[who].owned.includes(id); }
+
+    // ===== ТОВАРЫ =====
+    const ABILITIES = {
+      djump:  { name: 'Двойной прыжок', desc: 'Ещё один прыжок прямо в воздухе', price: 15, icon: '🦘' },
+      speed:  { name: 'Сапоги скорости', desc: 'Бегай заметно быстрее', price: 10, icon: '👟' },
+      magnet: { name: 'Магнит монет', desc: 'Монеты поблизости летят к тебе', price: 12, icon: '🧲' },
+      shield: { name: 'Щит', desc: 'Держит один удар шипов за уровень', price: 20, icon: '🛡️' }
+    };
+    // Цвета игроков фиксированные: P1 — красный, P2 — синий
+
+    // ===== МАГАЗИН =====
+    let shopOpen = false;
+    let shopWho = 'p1';
+    function renderShop() {
+      document.getElementById('shop-money').textContent = save[shopWho].money;
+      document.getElementById('tab-p1').classList.toggle('active', shopWho === 'p1');
+      document.getElementById('tab-p2').classList.toggle('active', shopWho === 'p2');
+      const wrap = document.getElementById('shop-items');
+      wrap.innerHTML = '';
+      Object.entries(ABILITIES).forEach(([id, item]) => {
+        const owned = hasItem(shopWho, id);
+        const afford = save[shopWho].money >= item.price;
+        const card = document.createElement('div');
+        card.className = 'shop-card';
+        const btn = owned
+          ? '<div class="owned">✓ Куплено</div>'
+          : '<button class="btn buy" data-id="' + id + '"' + (afford ? '' : ' disabled') + '>Купить · ' + item.price + ' 🪙</button>';
+        card.innerHTML = '<div class="item-icon">' + item.icon + '</div><div class="item-name">' + item.name + '</div><div class="item-desc">' + item.desc + '</div>' + btn;
+        wrap.appendChild(card);
+      });
+    }
+    function buyAbility(id) {
+      const it = ABILITIES[id];
+      if (!it || hasItem(shopWho, id)) return;
+      if (save[shopWho].money < it.price) { sfx(140, 'sawtooth', 0.2, -40); return; }
+      save[shopWho].money -= it.price;
+      save[shopWho].owned.push(id);
+      persist();
+      updateWalletUI();
+      sfx(880, 'sine', 0.2, 220);
+      const pl = shopWho === 'p1' ? p1 : p2;
+      addParticles(pl.x + pl.w / 2, pl.y, '#fbbf24', 10);
+      renderShop();
+    }
+    function openShop() {
+      shopOpen = true;
+      for (const k in keys) keys[k] = false;
+      renderShop();
+      document.getElementById('shop').style.display = 'flex';
+      sfx(520, 'sine', 0.1, 120);
+    }
+    function closeShop() {
+      shopOpen = false;
+      document.getElementById('shop').style.display = 'none';
+    }
+    document.getElementById('shop-btn').onclick = openShop;
+    document.getElementById('shop-close').onclick = closeShop;
+    document.getElementById('shop').addEventListener('click', e => {
+      if (e.target.id === 'shop') closeShop();
+    });
+    document.getElementById('shop-items').addEventListener('click', e => {
+      const b = e.target.closest('button.buy');
+      if (!b || b.disabled) return;
+      if (b.dataset.id) buyAbility(b.dataset.id);
+    });
+    document.getElementById('tab-p1').onclick = () => { shopWho = 'p1'; renderShop(); };
+    document.getElementById('tab-p2').onclick = () => { shopWho = 'p2'; renderShop(); };
+
+    // Networking via BroadcastChannel
+    const channel = new BroadcastChannel('pixel_platformer_sync');
+    const myNetId = Math.random().toString(36).substring(2, 8);
+    let netPlayer = { x: 40, y: 180, vx: 0, vy: 0, score: 0, active: false, lastSeen: 0 };
+
+    channel.onmessage = (e) => {
+      const msg = e.data;
+      if (msg.sender === myNetId) return;
+      if (msg.type === 'move') {
+        netPlayer.x = msg.x;
+        netPlayer.y = msg.y;
+        netPlayer.vx = msg.vx;
+        netPlayer.vy = msg.vy;
+        netPlayer.score = msg.score;
+        netPlayer.active = true;
+        netPlayer.lastSeen = Date.now();
+      } else if (msg.type === 'coin') {
+        const c = coins.find(i => i.id === msg.coinId);
+        if (c && !c.collected) c.collected = true;
+      } else if (msg.type === 'nextLevel') {
+        loadLevel(msg.lvl);
+      }
+    };
+
+    // Level Maps (0: air, 1: grass, 2: stone, 3: spike, 4: spring, 5: portal, 6: coin)
+    const TILE = 16;
+    const MAP_W = 30; // 30 * 16 = 480
+    const MAP_H = 17; // 17 * 16 = 272 (~270)
+
+    const rawLevels = [
+      [
+        "                              ",
+        "                              ",
+        "    6             6           ",
+        "  #####         #####     5   ",
+        "                              ",
+        "         6                    ",
+        "       #####       6     ###  ",
+        "                 #####        ",
+        "     6                        ",
+        "   #####     4        4       ",
+        "           #####    #####     ",
+        "                              ",
+        "  6                           ",
+        " ###     333      333      6  ",
+        "       ########  #####   #### ",
+        "##############################",
+        "##############################"
+      ],
+      [
+        "                              ",
+        "           6   6              ",
+        "          #######             ",
+        "   6                    6     ",
+        " #####                ##### 5 ",
+        "          4                   ",
+        "        #####        4    ####",
+        "                   #####      ",
+        "     6                        ",
+        "   #####    3333              ",
+        "           ######    33       ",
+        "                    ####      ",
+        "  6                           ",
+        " ###     4        4        6  ",
+        "       #####    #####    #### ",
+        "##############################",
+        "##############################"
+      ],
+      [
+        "                              ",
+        "   6           5          6   ",
+        "  ###        #####       ###  ",
+        "                              ",
+        "       4             4        ",
+        "      ###    333    ###       ",
+        "            #####             ",
+        "   6                     6    ",
+        "  ###       6   6       ###   ",
+        "           #######            ",
+        "     4               4        ",
+        "    ###     3333    ###       ",
+        "           ######             ",
+        "  6                      6    ",
+        " ###      33333333      ###   ",
+        "##############################",
+        "##############################"
+      ]
+    ];
+
+    let currentLvl = 0;
+    let grid = [];
+    let coins = [];
+    let portal = { x: 0, y: 0 };
+    let particles = [];
+
+    function addParticles(x, y, color, count=6) {
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 4,
+          vy: (Math.random() - 0.7) * 4,
+          color,
+          life: 18 + Math.random() * 10
+        });
+      }
+    }
+
+    function loadLevel(idx) {
+      currentLvl = (idx + rawLevels.length) % rawLevels.length;
+      document.getElementById('lvl-lbl').textContent = currentLvl + 1 + '/' + rawLevels.length;
+      grid = [];
+      coins = [];
+      const map = rawLevels[currentLvl];
+
+      let cid = 0;
+      for (let r = 0; r < MAP_H; r++) {
+        grid[r] = [];
+        const line = map[r] || "";
+        for (let c = 0; c < MAP_W; c++) {
+          const ch = line[c] || ' ';
+          if (ch === '#') grid[r][c] = 1;
+          else if (ch === '3') grid[r][c] = 3; // spike
+          else if (ch === '4') grid[r][c] = 4; // spring
+          else if (ch === '5') {
+            portal = { x: c * TILE, y: r * TILE };
+            grid[r][c] = 0;
+          } else if (ch === '6') {
+            coins.push({ id: currentLvl + '_' + cid++, x: c * TILE + 4, y: r * TILE + 4, collected: false });
+            grid[r][c] = 0;
+          } else {
+            grid[r][c] = 0;
+          }
+        }
+      }
+
+      // Reset positions
+      p1.x = 24; p1.y = 200; p1.vx = 0; p1.vy = 0;
+      p2.x = 44; p2.y = 200; p2.vx = 0; p2.vy = 0;
+      p1.shieldUsed = false;
+      p2.shieldUsed = false;
+    }
+
+    // ===== СПРАЙТЫ ПЕРСОНАЖЕЙ =====
+    // o — контур, c — цвет, d — тень, w — глаз, k — зрачок, b — ботинок
+    const SPR = {
+      w1: [
+        "..oooooo....",
+        "..occcco....",
+        "..occwko....",
+        "..occcco....",
+        ".occcccco...",
+        "occcccccco..",
+        "odccccccdo..",
+        "..occcco....",
+        "..ocddddco..",
+        "..oco...oco.",
+        "..oco...oco.",
+        ".oco....oco.",
+        ".obo....obo.",
+        ".ooo....ooo."
+      ],
+      w2: [
+        "..oooooo....",
+        "..occcco....",
+        "..occwko....",
+        "..occcco....",
+        ".occcccco...",
+        "occcccccco..",
+        "odccccccdo..",
+        "..occcco....",
+        "..ocddddco..",
+        "...oco.oco..",
+        "...oco.oco..",
+        "...oco.oco..",
+        "...obo.obo..",
+        "...ooo.ooo.."
+      ],
+      idle: [
+        "..oooooo....",
+        "..occcco....",
+        "..occwko....",
+        "..occcco....",
+        ".occcccco...",
+        "..occcco....",
+        "..occcco....",
+        "..occcco....",
+        "..ocddddco..",
+        "...oco.oco..",
+        "...oco.oco..",
+        "...oco.oco..",
+        "...obo.obo..",
+        "...ooo.ooo.."
+      ],
+      jump: [
+        "..oooooo....",
+        "..occcco....",
+        "..occwko....",
+        "..occcco....",
+        ".occcccco...",
+        "..occcco....",
+        "..occcco....",
+        "..occcco....",
+        "..ocddddco..",
+        "..occo.occo.",
+        "..obbo.obbo.",
+        "............",
+        "............",
+        "............"
+      ]
+    };
+
+    class Player {
+      constructor(color, darkColor, who, isBot=false) {
+        this.color = color;
+        this.walletKey = who;
+        this.pal = { o: '#1f2937', c: color, d: darkColor, w: '#f8fafc', k: '#0f172a', b: '#4a2c11' };
+        this.animPhase = 0;
+        this.x = 30;
+        this.y = 200;
+        this.w = 12;
+        this.h = 14;
+        this.vx = 0;
+        this.vy = 0;
+        this.grounded = false;
+        this.coyote = 0;
+        this.score = 0;
+        this.facing = 1;
+        this.isBot = isBot;
+        this.botTargetCoin = null;
+        this.prevJump = false;
+        this.djLeft = 0;
+        this.shieldUsed = false;
+      }
+
+      respawn() {
+        this.x = 30;
+        this.y = 200;
+        this.vx = 0;
+        this.vy = 0;
+        sfx(160, 'sawtooth', 0.15, -60);
+        addParticles(this.x + 6, this.y + 7, this.color, 10);
+      }
+
+      update(left, right, jump) {
+        // Horizontal
+        const accel = 0.55;
+        const friction = 0.82;
+        const maxSpd = hasItem(this.walletKey, 'speed') ? 3.2 : 2.4;
+
+        if (left) {
+          this.vx -= accel;
+          this.facing = -1;
+        } else if (right) {
+          this.vx += accel;
+          this.facing = 1;
+        } else {
+          this.vx *= friction;
+        }
+        if (Math.abs(this.vx) > maxSpd) this.vx = Math.sign(this.vx) * maxSpd;
+        if (Math.abs(this.vx) < 0.05) this.vx = 0;
+
+        // Gravity
+        this.vy += 0.38;
+        if (this.vy > 6) this.vy = 6;
+
+        // Jump (with purchased double jump for P1)
+        if (this.grounded) this.coyote = 6;
+        else if (this.coyote > 0) this.coyote--;
+        if (this.grounded) this.djLeft = hasItem(this.walletKey, 'djump') ? 1 : 0;
+
+        if (jump && this.coyote > 0) {
+          this.vy = -6.4;
+          this.coyote = 0;
+          this.grounded = false;
+          sfx(340, 'triangle', 0.12, 180);
+          addParticles(this.x + this.w/2, this.y + this.h, '#e2e8f0', 4);
+        } else if (jump && !this.prevJump && !this.grounded && this.djLeft > 0) {
+          this.vy = -5.6;
+          this.djLeft = 0;
+          sfx(430, 'triangle', 0.12, 160);
+          addParticles(this.x + this.w/2, this.y + this.h, this.color, 6);
+        }
+        this.prevJump = jump;
+
+        // Move X & collide
+        this.x += this.vx;
+        this.collideX();
+
+        // Move Y & collide
+        this.y += this.vy;
+        this.grounded = false;
+        this.collideY();
+
+        // Анимация ходьбы
+        if (this.grounded && Math.abs(this.vx) > 0.4) this.animPhase++;
+
+        // Out of bounds check
+        if (this.y > canvas.height + 20) {
+          this.respawn();
+        }
+      }
+
+      collideX() {
+        const leftTile = Math.floor(this.x / TILE);
+        const rightTile = Math.floor((this.x + this.w) / TILE);
+        const topTile = Math.floor(this.y / TILE);
+        const botTile = Math.floor((this.y + this.h - 0.1) / TILE);
+
+        for (let r = topTile; r <= botTile; r++) {
+          for (let c = leftTile; c <= rightTile; c++) {
+            if (this.isSolid(r, c)) {
+              if (this.vx > 0) {
+                this.x = c * TILE - this.w - 0.01;
+                this.vx = 0;
+              } else if (this.vx < 0) {
+                this.x = (c + 1) * TILE + 0.01;
+                this.vx = 0;
+              }
+            }
+          }
+        }
+      }
+
+      collideY() {
+        const leftTile = Math.floor((this.x + 0.1) / TILE);
+        const rightTile = Math.floor((this.x + this.w - 0.1) / TILE);
+        const topTile = Math.floor(this.y / TILE);
+        const botTile = Math.floor((this.y + this.h) / TILE);
+
+        for (let r = topTile; r <= botTile; r++) {
+          for (let c = leftTile; c <= rightTile; c++) {
+            const tile = this.getTile(r, c);
+            if (tile === 1) { // Solid
+              if (this.vy > 0) {
+                this.y = r * TILE - this.h;
+                this.vy = 0;
+                this.grounded = true;
+              } else if (this.vy < 0) {
+                this.y = (r + 1) * TILE;
+                this.vy = 0;
+              }
+            } else if (tile === 3) { // Spikes
+              if (hasItem(this.walletKey, 'shield') && !this.shieldUsed) {
+                this.shieldUsed = true;
+                this.vy = -6;
+                this.y -= 2;
+                sfx(220, 'square', 0.2, -80);
+                addParticles(this.x + this.w/2, this.y, '#38bdf8', 12);
+              } else {
+                this.respawn();
+                return;
+              }
+            } else if (tile === 4) { // Spring
+              if (this.vy > 0 && this.y + this.h - this.vy <= r * TILE + 8) {
+                this.y = r * TILE - this.h;
+                this.vy = -8.2;
+                this.grounded = false;
+                sfx(540, 'sine', 0.2, 300);
+                addParticles(this.x + this.w/2, this.y + this.h, '#38bdf8', 8);
+              }
+            }
+          }
+        }
+      }
+
+      getTile(r, c) {
+        if (r < 0 || r >= MAP_H || c < 0 || c >= MAP_W) return 0;
+        return grid[r][c];
+      }
+
+      isSolid(r, c) {
+        return this.getTile(r, c) === 1;
+      }
+
+      draw(name) {
+        let fr;
+        if (!this.grounded) fr = SPR.jump;
+        else if (Math.abs(this.vx) > 0.4) fr = (Math.floor(this.animPhase / 8) % 2 === 0) ? SPR.w1 : SPR.w2;
+        else fr = SPR.idle;
+
+        const px = Math.round(this.x), py = Math.round(this.y);
+        ctx.save();
+        ctx.translate(px + (this.facing === -1 ? this.w : 0), py);
+        if (this.facing === -1) ctx.scale(-1, 1);
+        for (let r = 0; r < fr.length; r++) {
+          const row = fr[r];
+          for (let c = 0; c < row.length; c++) {
+            const ch = row[c];
+            if (ch === '.') continue;
+            ctx.fillStyle = this.pal[ch] || '#ff00ff';
+            ctx.fillRect(c, r, 1, 1);
+          }
+        }
+        ctx.restore();
+
+        // Name tag
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '7px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(name, px + this.w / 2, py - 3);
+      }
+    }
+
+    const p1 = new Player('#ef4444', '#b91c1c', 'p1');
+    const p2 = new Player('#3b82f6', '#1e40af', 'p2');
+
+    // Controls
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (e.code === 'Escape' && shopOpen) closeShop();
+    });
+    window.addEventListener('keyup', e => {
+      keys[e.code] = false;
+    });
+
+    // Bot simple AI
+    function updateBot(bot) {
+      // Find nearest uncollected coin or portal
+      const activeCoins = coins.filter(c => !c.collected);
+      let target = portal;
+      if (activeCoins.length > 0) {
+        let minDist = 9999;
+        for (let c of activeCoins) {
+          const d = Math.hypot(c.x - bot.x, c.y - bot.y);
+          if (d < minDist) { minDist = d; target = c; }
+        }
+      }
+
+      let left = false, right = false, jump = false;
+      const dx = target.x - bot.x;
+      if (dx < -6) left = true;
+      else if (dx > 6) right = true;
+
+      // Obstacle detection / jump trigger
+      const forwardCol = Math.floor((bot.x + (bot.facing > 0 ? bot.w + 4 : -4)) / TILE);
+      const feetRow = Math.floor((bot.y + bot.h - 2) / TILE);
+      if (bot.isSolid(feetRow, forwardCol) || target.y < bot.y - 12) {
+        if (bot.grounded) jump = true;
+      }
+      bot.update(left, right, jump);
+    }
+
+    // Main Game Loop
+    let lastTime = 0;
+    let netBroadcastTimer = 0;
+
+    function gameLoop(time) {
+      requestAnimationFrame(gameLoop);
+      const dt = (time - lastTime) / 1000;
+      lastTime = time;
+
+      if (shopOpen) { render(); return; }
+
+      const mode = document.getElementById('mode-select').value;
+
+      // 1. Update Player 1
+      const p1Left = keys['KeyA'] || false;
+      const p1Right = keys['KeyD'] || false;
+      const p1Jump = keys['KeyW'] || keys['Space'] || false;
+      p1.update(p1Left, p1Right, p1Jump);
+
+      // 2. Update Player 2 according to mode
+      if (mode === 'local') {
+        const p2Left = keys['ArrowLeft'] || false;
+        const p2Right = keys['ArrowRight'] || false;
+        const p2Jump = keys['ArrowUp'] || false;
+        p2.update(p2Left, p2Right, p2Jump);
+      } else if (mode === 'bot') {
+        updateBot(p2);
+      } else if (mode === 'net') {
+        // Multi-tab mode: Interpolate or sync netPlayer
+        if (netPlayer.active && Date.now() - netPlayer.lastSeen < 3000) {
+          p2.x += (netPlayer.x - p2.x) * 0.3;
+          p2.y += (netPlayer.y - p2.y) * 0.3;
+          p2.vx = netPlayer.vx;
+          p2.vy = netPlayer.vy;
+          p2.score = netPlayer.score;
+        }
+
+        // Broadcast local P1 data periodically
+        netBroadcastTimer++;
+        if (netBroadcastTimer % 2 === 0) {
+          channel.postMessage({
+            sender: myNetId,
+            type: 'move',
+            x: p1.x, y: p1.y,
+            vx: p1.vx, vy: p1.vy,
+            score: p1.score
+          });
+        }
+      }
+
+      // Magnet: pull nearby coins toward the owner
+      [p1, p2].forEach(pl => {
+        if (!hasItem(pl.walletKey, 'magnet')) return;
+        coins.forEach(c => {
+          if (c.collected) return;
+          const dx = (pl.x + pl.w / 2) - (c.x + 4);
+          const dy = (pl.y + pl.h / 2) - (c.y + 4);
+          const d = Math.hypot(dx, dy);
+          if (d < 70 && d > 1) {
+            c.x += dx / d * 1.8;
+            c.y += dy / d * 1.8;
+          }
+        });
+      });
+
+      // 3. Player vs Player Head-Jump Bounce
+      const checkBounce = (top, bottom) => {
+        if (
+          top.x + top.w > bottom.x &&
+          top.x < bottom.x + bottom.w &&
+          top.y + top.h >= bottom.y &&
+          top.y + top.h <= bottom.y + 8 &&
+          top.vy > 0
+        ) {
+          top.vy = -7.2;
+          sfx(480, 'sine', 0.15, 200);
+          addParticles(bottom.x + bottom.w/2, bottom.y, '#f59e0b', 8);
+        }
+      };
+      checkBounce(p1, p2);
+      checkBounce(p2, p1);
+
+      // 4. Coin Pickups
+      coins.forEach(c => {
+        if (!c.collected) {
+          [p1, p2].forEach(p => {
+            if (
+              p.x < c.x + 8 &&
+              p.x + p.w > c.x &&
+              p.y < c.y + 8 &&
+              p.y + p.h > c.y
+            ) {
+              c.collected = true;
+              p.score++;
+              if (p === p1 || mode !== 'net') {
+                save[p.walletKey].money++;
+                updateWalletUI();
+                persist();
+              }
+              sfx(680, 'triangle', 0.15, 240);
+              addParticles(c.x + 4, c.y + 4, '#fbbf24', 8);
+              if (mode === 'net' && p === p1) {
+                channel.postMessage({ sender: myNetId, type: 'coin', coinId: c.id });
+              }
+            }
+          });
+        }
+      });
+
+      // Update HUD Scores
+      document.getElementById('p1-score').textContent = p1.score;
+      document.getElementById('p2-score').textContent = p2.score;
+
+      // 5. Portal check
+      [p1, p2].forEach(p => {
+        if (Math.hypot(p.x - portal.x, p.y - portal.y) < 16) {
+          sfx(720, 'square', 0.35, 400);
+          addParticles(portal.x + 8, portal.y + 8, '#38bdf8', 16);
+          loadLevel(currentLvl + 1);
+          if (mode === 'net') {
+            channel.postMessage({ sender: myNetId, type: 'nextLevel', lvl: currentLvl });
+          }
+        }
+      });
+
+      // 6. RENDER
+      render();
+    }
+
+    function render() {
+      // Background Sky
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Distant pixel stars / hills
+      ctx.fillStyle = '#1e293b';
+      for (let i = 0; i < 6; i++) {
+        ctx.fillRect(i * 90 + 10, 160 - (i % 3) * 20, 50, 120);
+      }
+
+      // Draw Tiles
+      for (let r = 0; r < MAP_H; r++) {
+        for (let c = 0; c < MAP_W; c++) {
+          const t = grid[r][c];
+          const px = c * TILE;
+          const py = r * TILE;
+
+          if (t === 1) { // Ground
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(px, py, TILE, TILE);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(px, py, TILE, 3); // Blue-lit top grass edge
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(px + 3, py + 5, 4, 4);
+          } else if (t === 3) { // Spike
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(px, py + TILE);
+            ctx.lineTo(px + TILE / 2, py + 2);
+            ctx.lineTo(px + TILE, py + TILE);
+            ctx.fill();
+          } else if (t === 4) { // Spring pad
+            ctx.fillStyle = '#0284c7';
+            ctx.fillRect(px + 2, py + 11, TILE - 4, 5);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(px + 3, py + 8, TILE - 6, 3);
+          }
+        }
+      }
+
+      // Draw Portal (Animated vortex)
+      const pulse = Math.sin(Date.now() / 200) * 2;
+      ctx.fillStyle = '#818cf8';
+      ctx.beginPath();
+      ctx.arc(portal.x + 8, portal.y + 8, 9 + pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.arc(portal.x + 8, portal.y + 8, 5 + pulse * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Draw Coins
+      const coinBob = Math.sin(Date.now() / 180) * 2;
+      coins.forEach(c => {
+        if (!c.collected) {
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.arc(c.x + 4, c.y + 4 + coinBob, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(c.x + 3, c.y + 2 + coinBob, 2, 4);
+        }
+      });
+
+      // Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.life--;
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 2);
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      // Draw Players
+      p1.draw('P1 (Вы)');
+      const mode = document.getElementById('mode-select').value;
+      const p2Label = mode === 'bot' ? 'Бот' : (mode === 'net' ? 'P2 Сеть' : 'P2');
+      p2.draw(p2Label);
+
+      // Shield bubbles for owners
+      [p1, p2].forEach(pl => {
+        if (hasItem(pl.walletKey, 'shield') && !pl.shieldUsed) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(pl.x + pl.w / 2, pl.y + pl.h / 2, 11 + Math.sin(Date.now() / 150), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      });
+    }
+
+    // UI Listeners
+    document.getElementById('sound-btn').onclick = () => {
+      audioOn = !audioOn;
+      document.getElementById('sound-btn').textContent = audioOn ? '🔊 Звук: Вкл' : '🔇 Звук: Выкл';
+    };
+
+    document.getElementById('reset-btn').onclick = () => {
+      p1.score = 0;
+      p2.score = 0;
+      loadLevel(0);
+    };
+
+    // Initialize
+    loadLevel(0);
+    updateWalletUI();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
